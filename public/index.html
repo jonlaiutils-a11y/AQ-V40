@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AQ V47.1 · 量价持续与买点稳定测试版</title><style>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AQ V47.2 · 核心候选优先追踪版</title><style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0a1120;color:#e8f0fc;font:14px -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}.wrap{max-width:1540px;margin:auto;padding:20px}.head{display:flex;justify-content:space-between;gap:15px;align-items:center;flex-wrap:wrap}h1{font-size:27px;margin:0 0 7px}h2{font-size:18px;margin:0 0 12px}.muted{color:#9caec9}.small{font-size:12px}.box{background:#151f32;border:1px solid #2a3952;border-radius:14px;padding:17px;margin:14px 0}.notice{border-color:#465166;background:transparent;line-height:1.5;padding:9px 13px;font-size:12px;color:#abbcd3}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.stat{font-size:23px;font-weight:700;margin-top:7px}.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}button,input,select{background:#263b5a;border:1px solid #466083;color:#fff;border-radius:8px;padding:10px}button{cursor:pointer}button.active{background:#23619b}.tablewrap{display:block;width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;max-height:65vh;-webkit-overflow-scrolling:touch}table{border-collapse:collapse;width:max-content;min-width:100%;white-space:nowrap}#rows tr,#topcards tr,#focuscards tr{display:table-row}#rows td,#topcards td,#focuscards td{display:table-cell;vertical-align:middle}#rows td:nth-child(2),#topcards td:nth-child(2),#focuscards td:nth-child(2){min-width:125px}th{position:sticky;top:0;background:#243550;color:#d2dff0;text-align:left}td,th{padding:11px 10px;border-bottom:1px solid #2b3a50}td b{font-size:15px}.up{color:#ff8888}.down{color:#6de0a6}.warn{color:#ffcb84}.good{color:#81e4bd}.pill{display:inline-block;border:1px solid #607491;border-radius:6px;padding:3px 7px}.top{background:#203650}.bar{height:6px;background:#283b53;border-radius:8px;overflow:hidden;margin-top:6px}.fill{height:100%;background:#5d9ddb}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.card{background:#1b2b43;border:1px solid #354b69;border-radius:12px;padding:13px;line-height:1.9}.name{font-size:17px;font-weight:700}.price{font-size:22px;font-weight:700}.foot{line-height:1.7}code{color:#9bd7f7}@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.cards{grid-template-columns:1fr}.wrap{padding:10px}h1{font-size:21px}}.mini{width:85px;padding:7px}.modepick{min-width:84px}.alertrow{background:#3a2931}.profit{font-weight:700}.help{line-height:1.7;margin-top:8px}
 /* V44.7: independent responsive candidate cards, avoid iPad Safari table layout collapse */
 .candidate-list{display:flex;flex-direction:column;gap:9px;margin-top:13px;min-width:0;width:100%}
@@ -7,8 +7,8 @@
 @media(max-width:1100px){.candidate-row{grid-template-columns:28px minmax(100px,1fr) 85px 65px 55px 55px;gap:7px}.candidate-row .c-first,.candidate-row .c-proof{grid-column:span 3}.candidate-extra{grid-column:1/-1}}
 @media(max-width:650px){.candidate-row{grid-template-columns:25px minmax(105px,1fr) 85px 68px;gap:6px}.candidate-row .c-first,.candidate-row .c-proof{grid-column:span 2}.candidate-extra{grid-column:1/-1}}
 .delay-ok{color:#83e9a8;white-space:nowrap}.delay-warn{color:#ffd46d;white-space:nowrap}.delay-bad{color:#ff8383;white-space:nowrap}[hidden]{display:none!important}</style></head><body><div class="wrap">
-<header class="head"><div><h1>🚀 AQ V47.1 · 量价持续与买点稳定测试版</h1><div class="muted">盘中强势发现 · 候选持续追踪 · 次日接力研究｜重点关注独立刷新｜行情过期禁止买入</div></div><div class="controls"><button id="start">启动 / 继续扫描</button><button id="pause">暂停扫描</button><label><input type="checkbox" id="autorefresh" checked> 重点关注每5秒独立尝试刷新</label></div></header>
-<section class="box notice"><b>⚠️ 研究测试版，非已验证的买入系统。</b> V47.1新增1/3分钟成交速度验证及至少30秒独立报价稳定确认；参数未回测。V46.9暂停复盘展示与轮询，保留风险防守及D1写入；不等于正式市场择时模型。V46.7新增基于公开报价累计成交量/成交额增量的盘中量价观察（至少3个有效时间戳）；不等于主力净流入、逐笔主动买卖或龙虎榜席位。未接入正式龙虎榜数据；不虚构昨日龙虎榜。V45.7自选、价格确认TOP3、分级雷达TOP30共用候选数据；启动分仍为价格快照研究分（0–100），并在TOP30中直接显示预警等级；预警仅依据报价与价格轨迹，绝非买入信号。V47.1采用双买点试验规则（旧版门槛说明仅供对照）（涨幅6%、均价偏离2%、首次观察后2.5%、回撤1.2%、5分钟急拉2%等），未回测；TOP3须通过买点过滤及至少3次独立交易所时间戳（相邻至少5秒）的价格走势确认，不代表量价或资金承接已核验；涨停仍保留于搜索与重点关注；接力分仍未经验证，不代表次日涨跌。V44评分已取消机械高开及涨幅扣分；缺少连续行情时评分仅供观察。提前预警不代表未来上涨；行情有延迟，A股T+1存在隔夜风险。板块实时数据尚未接入可靠来源时显示“待接入”，不虚构板块涨幅、排名或资金流。</section>
+<header class="head"><div><h1>🚀 AQ V47.2 · 核心候选优先追踪版</h1><div class="muted">盘中强势发现 · 候选持续追踪 · 次日接力研究｜重点关注独立刷新｜行情过期禁止买入</div></div><div class="controls"><button id="start">启动 / 继续扫描</button><button id="pause">暂停扫描</button><label><input type="checkbox" id="autorefresh" checked> 重点关注每5秒独立尝试刷新</label></div></header>
+<section class="box notice"><b>⚠️ 研究测试版，非已验证的买入系统。</b> V47.2核心25只每轮优先刷新（最长5分钟轮换），市场快照同交易时段保留至过期；V47.1新增1/3分钟成交速度验证及至少30秒独立报价稳定确认；参数未回测。V46.9暂停复盘展示与轮询，保留风险防守及D1写入；不等于正式市场择时模型。V46.7新增基于公开报价累计成交量/成交额增量的盘中量价观察（至少3个有效时间戳）；不等于主力净流入、逐笔主动买卖或龙虎榜席位。未接入正式龙虎榜数据；不虚构昨日龙虎榜。V45.7自选、价格确认TOP3、分级雷达TOP30共用候选数据；启动分仍为价格快照研究分（0–100），并在TOP30中直接显示预警等级；预警仅依据报价与价格轨迹，绝非买入信号。V47.1采用双买点试验规则（旧版门槛说明仅供对照）（涨幅6%、均价偏离2%、首次观察后2.5%、回撤1.2%、5分钟急拉2%等），未回测；TOP3须通过买点过滤及至少3次独立交易所时间戳（相邻至少5秒）的价格走势确认，不代表量价或资金承接已核验；涨停仍保留于搜索与重点关注；接力分仍未经验证，不代表次日涨跌。V44评分已取消机械高开及涨幅扣分；缺少连续行情时评分仅供观察。提前预警不代表未来上涨；行情有延迟，A股T+1存在隔夜风险。板块实时数据尚未接入可靠来源时显示“待接入”，不虚构板块涨幅、排名或资金流。</section>
 <section class="box"><div id="perfstatus" class="muted">腾讯主行情 · 等待性能采样</div><button id="sourceprobe">测试东方财富 / 新浪接口</button><div id="probestatus" class="muted small">备用源仅诊断，不参与评分或报价。</div></section><section class="grid"><div class="box"><div class="muted">扫描状态</div><div class="stat" id="status">待启动</div></div><div class="box"><div class="muted">有效股票 / 扫描进度</div><div class="stat" id="progress">0 / 0</div></div><div class="box"><div class="muted">榜单更新时间</div><div class="stat" id="ranktime">—</div></div><div class="box"><div class="muted">报价刷新 / 失败</div><div class="stat" id="quotetime">—</div></div></section>
 <section class="box" hidden><div class="head"><h2>⭐ 我的自选股 · 不限数量 · 独立监测</h2><div class="controls"><input id="watchcode" maxlength="8" placeholder="股票/ETF或sh000001"><button id="watchadd">添加自选</button><button id="watchrefresh">立即刷新</button></div></div><div class="muted small" id="watchstatus">自选数量不限；交易时段分批刷新报价，数量越多完整轮询越久。数据保存在当前浏览器；关闭网页后不监控。</div><div class="tablewrap"><table><thead><tr><th>股票</th><th>现价</th><th>涨跌幅</th><th>启动/接力</th><th>模式</th><th>成本(元)</th><th>股数</th><th>盈亏(元/%)</th><th>警戒价</th><th>成交活跃度观察</th><th>行情时间</th><th>状态/条件提醒</th><th>操作</th></tr></thead><tbody id="watchrows"><tr><td colspan="13">暂无自选股</td></tr></tbody></table></div><p class="muted small help">持仓成本、股数和警戒价由你自行填写；警戒价触发仅为页面内条件提示，不是自动减仓指令。行情可能延迟，关闭页面后不监控、不推送。所有资料仅存于当前浏览器。</p></section>
 <section class="box" id="marketGuardBox"><h2>🛡️ 市场环境防守 · 不等于指数实时行情</h2><div id="marketGuardStatus" class="muted">等待完整扫描与有效样本；数据不足时不允许产生买入确认。</div><p class="muted small">使用最近完整扫描轮的独立样本快照（最老报价不超过10分钟，覆盖至少累计池80%，非实时全市场统计），不能替代沪深指数、全市场涨跌家数或市场成交额。完整扫描段成功也不保证全部股票返回有效报价；未覆盖时不作全市场判断。弱势/未知环境均仅观察，不生成买入指令。</p></section>
@@ -127,7 +127,7 @@ function trackAcceleration(x){
  h.push({stamp,t,price:x.price});
  accelSamples.set(x.code,h.filter(v=>t-v.t<=600000).slice(-12));
 }
-function accelLabel(x){const a=acceleration(x);if(!quoteFresh(x))return '—';if(!a)return '⚪ 待采样';const st=signalState(x);if(a.velocity>0&&a.acceleration>.08)return x.pct<0||x.position<.55?'🟡 反弹加速':'🚀 向上加速';return a.velocity>0?'🟡 上行':'🔴 转弱';}
+function accelLabel(x){const a=acceleration(x);if(!quoteFresh(x))return '—';if(x.lockedLimitCandidate||x.limitState==='接近涨停')return '🔒 涨停/近涨停·待核';if(!a)return '⚪ 待采样';const st=signalState(x);if(a.velocity>0&&a.acceleration>.08)return x.pct<0||x.position<.55?'🟡 反弹加速':'🚀 向上加速';return a.velocity>0?'🟡 上行':'🔴 转弱';}
 function evidenceLabel(x){if(!quoteFresh(x))return '⚪ 行情待核';const h=signalState(x).hist||[];if(h.length<3)return '🟡 预警观察（'+Math.min(h.length,3)+'/3；需不同交易所时间戳；未确认）';if(!signalState(x).stage.startsWith('🟢')&&h.length>=3){const q=spacedThree(h);if(q.length<3)return '🟠 3/3报价已采集·时间间隔不足（至少各5秒）';}const first=h[0],last=h[h.length-1];const delta=(last.price/first.price-1)*100;const up=spacedThree(h).every((v,i,arr)=>i===0||v.price>=arr[i-1].price);const draw=x.high>0?(x.high-x.price)/x.high*100:0;return (up?'↗连续':'↕反复')+' '+(delta>=0?'+':'')+delta.toFixed(2)+'% / 回撤'+draw.toFixed(2)+'%';}
 function signalState(x){return signalStates.get(x.code)||{stage:'⚪ 数据不足',stability:null,at:'—',reason:'等待不同时间戳的有效报价'};}
 function spacedThree(h){const out=[];for(let i=h.length-1;i>=0;i--){const v=h[i];if(!out.length||out[0].at-v.at>=5000)out.unshift(v);if(out.length===3)break;}return out;}
@@ -293,11 +293,12 @@ function acceptance(x){
  return '🟡 价格待确认｜'+crText(x);
 }
 let guardCache=null,guardAt=0, breadthRound=new Map(), breadthSnapshot=null;
-function finishBreadth(ok){const a=[...breadthRound.values()];const now=Date.now();const good=a.filter(x=>now-x.t<=600000&&now-x.t>=-5000);const up=good.filter(x=>x.pct>0).length,down=good.filter(x=>x.pct<0).length;breadthSnapshot=ok&&good.length>=Math.max(1000,pool.size*.8)?{up,down,n:good.length,oldest:Math.min(...good.map(x=>x.t)),day:bj().date}:null;breadthRound.clear();guardCache=null;}
+function sessionKey(){return bj().date+(bj().minute<720?'AM':'PM');}
+function finishBreadth(ok){const a=[...breadthRound.values()];const now=Date.now();const good=a.filter(x=>now-x.t<=600000&&now-x.t>=-5000&&(new Date(x.t+28800000).getUTCHours()<12)===(bj().minute<720));const up=good.filter(x=>x.pct>0).length,down=good.filter(x=>x.pct<0).length;if(ok&&good.length>=Math.max(1000,pool.size*.8)){breadthSnapshot={up,down,n:good.length,oldest:Math.min(...good.map(x=>x.t)),day:bj().date,session:sessionKey()};}breadthRound.clear();guardCache=null;}
 function marketGuard(){if(guardCache&&Date.now()-guardAt<5000)return guardCache;guardAt=Date.now();return guardCache=computeMarketGuard();}
 function computeMarketGuard(){
  // Sample-based defensive overlay only. No claim of official market breadth.
- const snap=breadthSnapshot, usable=snap&&snap.day===bj().date&&Date.now()-snap.oldest<=600000;
+ const snap=breadthSnapshot, usable=snap&&snap.session===sessionKey()&&Date.now()-snap.oldest<=600000;
  const n=usable?snap.n:0,up=usable?snap.up:0,down=usable?snap.down:0,ratio=n?up/n:0;
  if(!active())return {state:'CLOSED',label:'⚪ 非交易时段',n,up,down,ratio};
  if(!usable)return {state:'UNKNOWN',label:'⚪ 等待完整且足够新鲜的扫描快照 · 暂停买入判断',n,up,down,ratio};
@@ -371,10 +372,10 @@ function warningLevel(x){
 }
 function researchBase(x){return radarEligible(x)&&x.pct>=.8&&x.position>=.45&&x.startScore>=50&&x.relayScore>=45&&!x.lockedLimitCandidate&&x.limitState!=='接近涨停';}
 function confirmedTop3(){
- if(!active()||marketGuard().state!=='OBSERVE'){entryStable.clear();return [];}
+ if(!active()){entryStable.clear();return [];} const marketOK=marketGuard().state==='OBSERVE';
  const picks=[];for(const x of pool.values()){
  if(!researchBase(x)||overnightRisk(x).level==='HIGH'){entryStable.delete(x.code);continue;}
- const q=entryQuality(x);if(stableEntry(x,q))picks.push({x,score:q.score*.5+x.startScore*.25+x.relayScore*.25});}
+ const q=entryQuality(x);if(stableEntry(x,q)&&marketOK)picks.push({x,score:q.score*.5+x.startScore*.25+x.relayScore*.25});}
  return picks.sort((a,b)=>b.score-a.score).slice(0,3).map(z=>z.x);
 }
 function top3Diagnostics(){const all=[...pool.values()].filter(radarEligible),base=all.filter(researchBase),counts={};for(const x of base){const q=entryQuality(x);counts[q.reason]=(counts[q.reason]||0)+1;}return '市场 '+marketGuard().state+'；有效普通股 '+all.length+'；基础候选 '+base.length+'；稳定确认跟踪 '+entryStable.size+'只；'+Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,n])=>k+' '+n+'只').join('；')+'。无合格候选不凑数。';}
@@ -477,7 +478,17 @@ function priorityUniverse(){
  const confirmed=[...pool.values()].filter(x=>signalState(x).stage.startsWith('🟢')&&quoteFresh(x)).sort((a,b)=>opportunityScore(b)-opportunityScore(a)).slice(0,10).map(x=>x.code);
  const promoted=list.filter(x=>valid(x)&&quoteFresh(x)&&warningAssessment(x).eligible).slice(0,10).map(x=>x.code);
  // 固定顺序：重点关注、已确认、连续追踪、早期雷达。轮询游标不因候选排序变化而重置。
- return [...new Set([...focusCodes,...promoted,...confirmed,...fast,...candidateFollow.keys(),...early.slice(-40)])];
+ return [...new Set([...focusCodes,...coreCodes,...promoted,...confirmed,...fast,...candidateFollow.keys(),...early.slice(-40),...([...pool.values()].filter(researchBase).sort((a,b)=>(b.startScore+b.relayScore)-(a.startScore+a.relayScore)).slice(0,60).map(x=>x.code))])];
+}
+let coreCodes=[],coreAt=0,coreSession='';
+function selectCore(codes){
+ const allowed=new Set(codes),now=Date.now(),session=sessionKey();
+ if(coreSession!==session){coreCodes=[];coreAt=0;coreSession=session;}
+ if(now-coreAt>=300000||!coreCodes.length){coreAt=now;coreCodes=[];}
+ coreCodes=coreCodes.filter(c=>allowed.has(c)&&pool.has(c)&&entryQuality(pool.get(c)).state!=='BLOCK');
+ const seen=new Set(coreCodes);
+ const ranked=codes.filter(c=>!seen.has(c)&&pool.has(c)&&researchBase(pool.get(c))&&entryQuality(pool.get(c)).state!=='BLOCK').sort((a,b)=>{const x=pool.get(a),y=pool.get(b);return (y.startScore+y.relayScore)-(x.startScore+x.relayScore);});
+ coreCodes.push(...ranked.slice(0,25-coreCodes.length));return coreCodes.slice();
 }
 async function quotes(){
  if(quoteBusy||document.hidden||!active()||!$('autorefresh').checked)return;
@@ -490,8 +501,11 @@ async function quotes(){
   const focusSet=new Set(focusCodes);
   const otherCodes=codes.filter(c=>!focusSet.has(c));
   const batches=[];for(let i=0;i<otherCodes.length;i+=25)batches.push(otherCodes.slice(i,i+25));
-  const n=Math.min(4,batches.length),start=batches.length?priorityCursor%batches.length:0;
-  const targets=Array.from({length:n},(_,j)=>batches[(start+j)%batches.length]);
+  const core=selectCore(otherCodes);
+  const coreSet=new Set(core), rest=otherCodes.filter(c=>!coreSet.has(c));
+  batches.length=0;for(let i=0;i<rest.length;i+=25)batches.push(rest.slice(i,i+25));
+  const n=Math.min(3,batches.length),start=batches.length?priorityCursor%batches.length:0;
+  const targets=[...(core.length?[core]:[]),...Array.from({length:n},(_,j)=>batches[(start+j)%batches.length])];
   let ok=0,failed=0;
   async function fetchBatch(batch){
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
@@ -514,7 +528,7 @@ async function quotes(){
   quoteAt=Date.now();
   // 价格和信号实时更新；排名每15秒重算，避免持续重排。
   if(!rankingAt||Date.now()-rankingAt>=60000||(!list.length&&active()&&Date.now()-rankingAt>=5000))rank(); // 仅按排名节奏重绘TOP30/TOP3，避免5秒全量DOM重建。
-  $('quotetime').textContent=new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+` · 本次${ok}只有效 · 自选独立刷新 + 候选${n}/${batches.length}批 · 累计失败${priorityFailed}`+' · 稳定追踪'+candidateFollow.size+'只候选 · 按个股行情时间判断有效性';
+  $('quotetime').textContent=new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+` · 本次${ok}只有效 · 自选独立刷新 + 核心${core.length}只 + 轮转${n}/${batches.length}批 · 累计失败${priorityFailed}`+' · 稳定追踪'+candidateFollow.size+'只候选 · 按个股行情时间判断有效性';
  }finally{quoteBusy=false}
 }
 $('loadhistory').onclick=loadTop3;$('start').onclick=()=>{paused=false;manualScanning=true;segment(true)};$('pause').onclick=()=>{paused=true;manualScanning=false;$('status').textContent='已暂停'};$('search').oninput=render;for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));rank()};init().then(()=>{if(active())segment();refreshFocus(true)});setInterval(()=>segment(),1200);setInterval(quotes,5000);setInterval(()=>{if(active()&&!document.hidden)refreshFocus()},5000);setInterval(()=>{if(!active())$('quotetime').textContent='⏸ 非交易时段 · 行情为最近交易快照，非实时';if(scanStartedAt&&segments){const completed=cycle?segments:index;const elapsed=(Date.now()-scanStartedAt)/1000;const remain=completed>0&&index>0?Math.ceil(elapsed/index*(segments-index)):null;if(!paused&&busy&&remain!==null)$('status').textContent='扫描中 · 本轮预计剩余 '+remain+' 秒（估算）'}},10000);setInterval(()=>{if(active()&&rankingAt&&Date.now()-rankingAt>=60000)rank()},5000);
