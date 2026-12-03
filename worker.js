@@ -16,9 +16,9 @@ function scoreItem(x){
 }
 const source='腾讯公开行情接口（非官方，可能限流或失效）';
 const num=v=>{if(v===undefined||v===null||v===''||v==='-')return null;const x=Number(v);return Number.isFinite(x)?x:null};
-const supported=c=>/^(?:[01356]\d{5}|(?:sh|sz)\d{6})$/.test(c)&&!/^((sh|sz)?(4|8|92))/.test(c);
-const market=code=>/^[56]/.test(code)?'sh':'sz';
-const symbol=c=>/^(sh|sz)/.test(c)?c:market(c)+c;
+const supported=c=>/^(?:[0135684]\d{5}|92\d{4}|(?:sh|sz|bj)\d{6})$/.test(c);
+const market=code=>/^(4|8|92)/.test(code)?'bj':/^[56]/.test(code)?'sh':'sz';
+const symbol=c=>/^(sh|sz|bj)/.test(c)?c:market(c)+c;
 async function quote(codes,allowStale=false,watchOnly=false){
  codes=codes.filter(supported);if(!codes.length)return [];
  const keys=new Map(codes.map(c=>[symbol(c),c]));
@@ -37,7 +37,7 @@ async function quote(codes,allowStale=false,watchOnly=false){
    // Reject non-tradable, delisted, placeholder, and visibly stale quote records.
    const name=String(f[1]).trim();
    const key=keys.get(match[1]);if(!key)continue;
-   const special=/退市|退|\*ST|^ST|^PT|^N|^C/i.test(name)||/^(000003|000004)$/.test(code)||/^(5|15|16|18)/.test(code)||/^(sh|sz)/.test(key);
+   const special=/^(4|8|92)/.test(code)||/退市|退|\*ST|^ST|^PT|^N|^C/i.test(name)||/^(000003|000004)$/.test(code)||/^(5|15|16|18)/.test(code)||/^(sh|sz)/.test(key);
    if(special&&!watchOnly)continue;
    if(special){const qt=String(f[30]||'');if(!/^20\d{12}$/.test(qt))continue;items.push({code:key,name,price,pct:num(f[32])??(price/prev-1)*100,quoteTime:qt,volume:num(f[6]),amount:num(f[37]),watchOnly:true,risk:['仅行情观察']});continue;}
    const qt=String(f[30]||'');
@@ -116,6 +116,23 @@ async function auditTracked(env){
 }
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Access-Control-Allow-Origin':'*'}});
 export default {async scheduled(event,env,ctx){ctx.waitUntil(auditTracked(env).catch(e=>console.error("AQ V44 cron",String(e))))},async fetch(req,env){const u=new URL(req.url);
+ if(u.pathname==='/api/v482/themes'){
+  // Experimental public endpoint: returned board rankings have no verified exchange timestamp.
+  // Never label this feed as verified multi-day mainline or trading signal.
+  try{
+   const get=async(fs,fields,pz=30)=>{const a=new URL('https://push2.eastmoney.com/api/qt/clist/get');for(const [k,v] of Object.entries({pn:1,pz,po:1,np:1,fltt:2,invt:2,fid:'f3',fs,fields}))a.searchParams.set(k,v);const r=await fetch(a,{signal:AbortSignal.timeout(6500),headers:{Referer:'https://quote.eastmoney.com/'}});if(!r.ok)throw Error('HTTP '+r.status);const d=(await r.json()).data?.diff;const rows=Array.isArray(d)?d:d&&typeof d==='object'?Object.values(d):[];if(!rows.length)throw Error('无有效板块数据');return rows;};
+   const rs=await Promise.all([get('m:90+t:2+f:!50','f12,f14,f3,f104,f105'),get('m:90+t:3+f:!50','f12,f14,f3,f104,f105')]);
+   const boards=[...new Map(rs.flat().filter(x=>/^BK\d+$/.test(x.f12)&&typeof x.f14==='string'&&num(x.f3)>0&&num(x.f104)!==null&&num(x.f105)!==null&&num(x.f104)>=0&&num(x.f105)>=0&&Number(x.f104)+Number(x.f105)>=8).map(x=>[x.f12,x])).values()].map(x=>({id:x.f12,name:x.f14,pct:Number(x.f3),breadth:Number(x.f104)/(Number(x.f104)+Number(x.f105))})).sort((a,b)=>(b.pct+2*b.breadth)-(a.pct+2*a.breadth));
+   if(boards.length<3)throw Error('有效正涨幅板块不足3个');
+   const groups=[],seen=new Set();
+   for(const b of boards.slice(0,6)){
+    const members=await get('b:'+b.id+'+f:!50','f12,f14,f2,f3,f6',50);
+    const eligible=members.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&!seen.has(x.f12)&&!(/ST|退|^N|^C/i.test(x.f14))&&num(x.f2)>0&&num(x.f3)!==null&&num(x.f3)>=0&&num(x.f3)<6&&num(x.f6)>0).sort((a,b)=>(Math.min(4,Number(b.f3))+.15*Math.log10(Number(b.f6)))-(Math.min(4,Number(a.f3))+.15*Math.log10(Number(a.f6))));
+    const codes=[...new Set(eligible.map(x=>x.f12))].slice(0,10);if(codes.length<3)continue;codes.forEach(c=>seen.add(c));groups.push({...b,codes:codes.join(' ')});if(groups.length===3)break;
+   }
+   if(groups.length!==3)throw Error('可交易成分股不足');return json({groups,source:'东方财富公开接口（试验）',receivedAt:Date.now(),verifiedQuoteTime:false});
+  }catch(e){return json({error:String(e.message||e)},503);}
+ }
  if(u.pathname==='/api/db/status'){
    if(!env.DB)return json({bound:false,v42Ready:false,legacyReady:false});
    const tables=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('aq_v42_signals','aq_rank_history','aq_top3_events','aq_signals','aq_early_events')").all().catch(()=>({results:[]}));
