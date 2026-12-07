@@ -121,16 +121,22 @@ export default {async scheduled(event,env,ctx){ctx.waitUntil(auditTracked(env).c
   // Never label this feed as verified multi-day mainline or trading signal.
   try{
    const get=async(fs,fields,pz=30)=>{const a=new URL('https://push2.eastmoney.com/api/qt/clist/get');for(const [k,v] of Object.entries({pn:1,pz,po:1,np:1,fltt:2,invt:2,fid:'f3',fs,fields}))a.searchParams.set(k,v);const r=await fetch(a,{signal:AbortSignal.timeout(6500),headers:{Referer:'https://quote.eastmoney.com/'}});if(!r.ok)throw Error('HTTP '+r.status);const d=(await r.json()).data?.diff;const rows=Array.isArray(d)?d:d&&typeof d==='object'?Object.values(d):[];if(!rows.length)throw Error('无有效板块数据');return rows;};
-   const rs=await Promise.all([get('m:90+t:2+f:!50','f12,f14,f3,f104,f105'),get('m:90+t:3+f:!50','f12,f14,f3,f104,f105')]);
-   const boards=[...new Map(rs.flat().filter(x=>/^BK\d+$/.test(x.f12)&&typeof x.f14==='string'&&num(x.f3)>0&&num(x.f104)!==null&&num(x.f105)!==null&&num(x.f104)>=0&&num(x.f105)>=0&&Number(x.f104)+Number(x.f105)>=8).map(x=>[x.f12,x])).values()].map(x=>({id:x.f12,name:x.f14,pct:Number(x.f3),breadth:Number(x.f104)/(Number(x.f104)+Number(x.f105))})).sort((a,b)=>(b.pct+2*b.breadth)-(a.pct+2*a.breadth));
-   if(boards.length<3)throw Error('有效正涨幅板块不足3个');
+   const rs=(await Promise.allSettled([get('m:90+t:2+f:!50','f12,f14,f3,f104,f105'),get('m:90+t:3+f:!50','f12,f14,f3,f104,f105')])).filter(r=>r.status==='fulfilled').map(r=>r.value);
+   const boards=[...new Map(rs.flat().filter(x=>/^BK\d+$/.test(x.f12)&&typeof x.f14==='string'&&num(x.f3)!==null&&num(x.f104)!==null&&num(x.f105)!==null&&num(x.f104)>=0&&num(x.f105)>=0&&Number(x.f104)+Number(x.f105)>=8).map(x=>[x.f12,x])).values()].map(x=>({id:x.f12,name:x.f14,pct:Number(x.f3),breadth:Number(x.f104)/(Number(x.f104)+Number(x.f105))})).sort((a,b)=>(b.pct+2*b.breadth)-(a.pct+2*a.breadth));
+   
    const groups=[],seen=new Set();
    for(const b of boards.slice(0,6)){
-    const members=await get('b:'+b.id+'+f:!50','f12,f14,f2,f3,f6',50);
-    const eligible=members.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&!seen.has(x.f12)&&!(/ST|退|^N|^C/i.test(x.f14))&&num(x.f2)>0&&num(x.f3)!==null&&num(x.f3)>=0&&num(x.f3)<6&&num(x.f6)>0).sort((a,b)=>(Math.min(4,Number(b.f3))+.15*Math.log10(Number(b.f6)))-(Math.min(4,Number(a.f3))+.15*Math.log10(Number(a.f6))));
+    let members;try{members=await get('b:'+b.id+'+f:!50','f12,f14,f2,f3,f6',100)}catch(e){continue;}
+    const eligible=members.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&!seen.has(x.f12)&&!(/ST|退|^N|^C/i.test(x.f14))&&num(x.f2)>0&&num(x.f3)!==null&&num(x.f6)>0).sort((a,b)=>(Math.min(4,Number(b.f3))+.15*Math.log10(Number(b.f6)))-(Math.min(4,Number(a.f3))+.15*Math.log10(Number(a.f6))));
     const codes=[...new Set(eligible.map(x=>x.f12))].slice(0,10);if(codes.length<3)continue;codes.forEach(c=>seen.add(c));groups.push({...b,codes:codes.join(' ')});if(groups.length===3)break;
    }
-   if(groups.length!==3)throw Error('可交易成分股不足');return json({groups,source:'东方财富公开接口（试验）',receivedAt:Date.now(),verifiedQuoteTime:false});
+   if(!groups.length){
+    const broad=await get('m:0+t:6,m:0+t:80,m:1+t:2','f12,f14,f2,f3,f6',100);
+    const eligible=[...new Map(broad.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&typeof x.f14==='string'&&!/ST|退|^N|^C/i.test(x.f14)&&num(x.f2)>0&&num(x.f3)!==null&&num(x.f6)>0).map(x=>[x.f12,x])).values()];
+    const selected=eligible.sort((a,b)=>(Math.min(5,Number(b.f3))+.25*Math.log10(Number(b.f6)))-(Math.min(5,Number(a.f3))+.25*Math.log10(Number(a.f6)))).slice(0,30);
+    if(!selected.length)throw Error('板块及市场候选均不可用');
+    return json({groups:[0,1,2].map(i=>({id:'market'+i,name:'市场活跃候选 '+(i+1),pct:0,codes:selected.slice(i*10,i*10+10).map(x=>x.f12).join(' ')})),fallback:true,source:'东方财富市场活跃度（非板块主线）',receivedAt:Date.now(),verifiedQuoteTime:false});
+   }while(groups.length<3)groups.push({id:'empty'+groups.length,name:'暂无有效板块',pct:0,codes:''});return json({groups,source:'东方财富公开接口（试验）',receivedAt:Date.now(),verifiedQuoteTime:false});
   }catch(e){return json({error:String(e.message||e)},503);}
  }
  if(u.pathname==='/api/db/status'){
