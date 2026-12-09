@@ -116,28 +116,37 @@ async function auditTracked(env){
 }
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Access-Control-Allow-Origin':'*'}});
 export default {async scheduled(event,env,ctx){ctx.waitUntil(auditTracked(env).catch(e=>console.error("AQ V44 cron",String(e))))},async fetch(req,env){const u=new URL(req.url);
- if(u.pathname==='/api/v482/themes'){
+ if(u.pathname==='/api/v482/themes'||u.pathname==='/api/v491/themes'){
   // Experimental public endpoint: returned board rankings have no verified exchange timestamp.
   // Never label this feed as verified multi-day mainline or trading signal.
   try{
-   const get=async(fs,fields,pz=30)=>{const a=new URL('https://push2.eastmoney.com/api/qt/clist/get');for(const [k,v] of Object.entries({pn:1,pz,po:1,np:1,fltt:2,invt:2,fid:'f3',fs,fields}))a.searchParams.set(k,v);const r=await fetch(a,{signal:AbortSignal.timeout(6500),headers:{Referer:'https://quote.eastmoney.com/'}});if(!r.ok)throw Error('HTTP '+r.status);const d=(await r.json()).data?.diff;const rows=Array.isArray(d)?d:d&&typeof d==='object'?Object.values(d):[];if(!rows.length)throw Error('无有效板块数据');return rows;};
+   const get=async(fs,fields,pz=30)=>{const errors=[];for(const host of ['push2.eastmoney.com','push2delay.eastmoney.com']){try{const a=new URL('https://'+host+'/api/qt/clist/get');for(const [k,v] of Object.entries({pn:1,pz,po:1,np:1,fltt:2,invt:2,fid:'f3',fs,fields,ut:'bd1d9ddb04089700cf9c27f6f7426281'}))a.searchParams.set(k,v);const r=await fetch(a,{signal:AbortSignal.timeout(3500),headers:{Referer:'https://quote.eastmoney.com/',Accept:'application/json'}});if(!r.ok)throw Error('HTTP '+r.status);const d=(await r.json()).data?.diff;const rows=Array.isArray(d)?d:d&&typeof d==='object'?Object.values(d):[];if(!rows.length)throw Error('无有效数据');return rows;}catch(e){errors.push(host+': '+e.message)}}throw Error(errors.join(' / '));};
    const rs=(await Promise.allSettled([get('m:90+t:2+f:!50','f12,f14,f3,f104,f105'),get('m:90+t:3+f:!50','f12,f14,f3,f104,f105')])).filter(r=>r.status==='fulfilled').map(r=>r.value);
    const boards=[...new Map(rs.flat().filter(x=>/^BK\d+$/.test(x.f12)&&typeof x.f14==='string'&&num(x.f3)!==null&&num(x.f104)!==null&&num(x.f105)!==null&&num(x.f104)>=0&&num(x.f105)>=0&&Number(x.f104)+Number(x.f105)>=8).map(x=>[x.f12,x])).values()].map(x=>({id:x.f12,name:x.f14,pct:Number(x.f3),breadth:Number(x.f104)/(Number(x.f104)+Number(x.f105))})).sort((a,b)=>(b.pct+2*b.breadth)-(a.pct+2*a.breadth));
    
    const groups=[],seen=new Set();
-   for(const b of boards.slice(0,6)){
-    let members;try{members=await get('b:'+b.id+'+f:!50','f12,f14,f2,f3,f6',100)}catch(e){continue;}
-    const eligible=members.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&!seen.has(x.f12)&&!(/ST|退|^N|^C/i.test(x.f14))&&num(x.f2)>0&&num(x.f3)!==null&&num(x.f6)>0).sort((a,b)=>(Math.min(4,Number(b.f3))+.15*Math.log10(Number(b.f6)))-(Math.min(4,Number(a.f3))+.15*Math.log10(Number(a.f6))));
+   const memberResults=await Promise.allSettled(boards.slice(0,6).map(b=>get('b:'+b.id+'+f:!50','f12,f14,f2,f3,f6',100)));
+   for(const [i,b] of boards.slice(0,6).entries()){
+    if(memberResults[i].status!=='fulfilled')continue;const members=memberResults[i].value;
+    const eligible=members.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&!seen.has(x.f12)&&!(/ST|退|^N|^C/i.test(x.f14))&&num(x.f2)>0&&num(x.f3)>0&&num(x.f6)>0).sort((a,b)=>(Math.min(4,Number(b.f3))+.15*Math.log10(Number(b.f6)))-(Math.min(4,Number(a.f3))+.15*Math.log10(Number(a.f6))));
     const codes=[...new Set(eligible.map(x=>x.f12))].slice(0,10);if(codes.length<3)continue;codes.forEach(c=>seen.add(c));groups.push({...b,codes:codes.join(' ')});if(groups.length===3)break;
    }
    if(!groups.length){
     const broad=await get('m:0+t:6,m:0+t:80,m:1+t:2','f12,f14,f2,f3,f6',100);
-    const eligible=[...new Map(broad.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&typeof x.f14==='string'&&!/ST|退|^N|^C/i.test(x.f14)&&num(x.f2)>0&&num(x.f3)!==null&&num(x.f6)>0).map(x=>[x.f12,x])).values()];
+    const eligible=[...new Map(broad.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&typeof x.f14==='string'&&!/ST|退|^N|^C/i.test(x.f14)&&num(x.f2)>0&&num(x.f3)>0&&num(x.f6)>0).map(x=>[x.f12,x])).values()];
     const selected=eligible.sort((a,b)=>(Math.min(5,Number(b.f3))+.25*Math.log10(Number(b.f6)))-(Math.min(5,Number(a.f3))+.25*Math.log10(Number(a.f6)))).slice(0,30);
     if(!selected.length)throw Error('板块及市场候选均不可用');
     return json({groups:[0,1,2].map(i=>({id:'market'+i,name:'市场活跃候选 '+(i+1),pct:0,codes:selected.slice(i*10,i*10+10).map(x=>x.f12).join(' ')})),fallback:true,source:'东方财富市场活跃度（非板块主线）',receivedAt:Date.now(),verifiedQuoteTime:false});
    }while(groups.length<3)groups.push({id:'empty'+groups.length,name:'暂无有效板块',pct:0,codes:''});return json({groups,source:'东方财富公开接口（试验）',receivedAt:Date.now(),verifiedQuoteTime:false});
   }catch(e){return json({error:String(e.message||e)},503);}
+ }
+ if(u.pathname==='/api/v491/indices'){
+  const codes=['sh000001','sz399001','sz399006'],items=new Map(),errors=[];
+  const fresh=x=>{const t=String(x.quoteTime||'');if(!/^20\d{12}$/.test(t))return false;const ms=Date.UTC(+t.slice(0,4),+t.slice(4,6)-1,+t.slice(6,8),+t.slice(8,10)-8,+t.slice(10,12),+t.slice(12,14));return Date.now()-ms<=60000&&Date.now()-ms>=-5000&&x.price>0&&Number.isFinite(x.pct)};
+  try{for(const x of await quote(codes,true,true))if(fresh(x))items.set(x.code,{...x,provider:'腾讯'}); }catch(e){errors.push('腾讯: '+e.message)}
+  const missing=codes.filter(c=>!items.has(c));
+  if(missing.length)try{const r=await fetch('https://hq.sinajs.cn/list='+missing.join(','),{signal:AbortSignal.timeout(3500),headers:{Referer:'https://finance.sina.com.cn/'}});if(!r.ok)throw Error('HTTP '+r.status);const text=new TextDecoder('gb18030').decode(await r.arrayBuffer());for(const m of text.matchAll(/hq_str_((?:sh|sz)\d{6})="([^"]*)"/g)){if(!missing.includes(m[1]))continue;const f=m[2].split(','),price=num(f[3]),prev=num(f[2]);const qt=String(f[30]||'').replace(/-/g,'')+String(f[31]||'').replace(/:/g,'');const x={code:m[1],name:f[0],price,pct:prev>0?(price/prev-1)*100:null,quoteTime:qt,watchOnly:true,provider:'新浪'};if(fresh(x))items.set(x.code,x);}}catch(e){errors.push('新浪: '+e.message)}
+  if(items.size<3)errors.push('缺少新鲜指数: '+codes.filter(c=>!items.has(c)).join(','));return json({items:[...items.values()],errors});
  }
  if(u.pathname==='/api/db/status'){
    if(!env.DB)return json({bound:false,v42Ready:false,legacyReady:false});
