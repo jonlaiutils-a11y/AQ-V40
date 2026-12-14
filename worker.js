@@ -116,29 +116,53 @@ async function auditTracked(env){
 }
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Access-Control-Allow-Origin':'*'}});
 export default {async scheduled(event,env,ctx){ctx.waitUntil(auditTracked(env).catch(e=>console.error("AQ V44 cron",String(e))))},async fetch(req,env){const u=new URL(req.url);
- if(u.pathname==='/api/v482/themes'||u.pathname==='/api/v491/themes'){
-  // Experimental public endpoint: returned board rankings have no verified exchange timestamp.
-  // Never label this feed as verified multi-day mainline or trading signal.
+ if(['/api/v482/themes','/api/v491/themes','/api/v493/themes'].includes(u.pathname)){
+  const errors=[];const deadline=Date.now()+55000;
+  const ordinary=x=>/^(00|30|60)\d{4}$/.test(String(x.f12))&&typeof x.f14==='string'&&!/ST|退|^N|^C/i.test(x.f14)&&num(x.f2)>0&&num(x.f3)>0&&num(x.f6)>0;
+  const score=x=>Math.min(4,Number(x.f3))+.15*Math.log10(Number(x.f6));
+  const get=async(fs,fields,pz=30)=>{const failures=[];for(const host of ['push2.eastmoney.com','push2delay.eastmoney.com']){try{const a=new URL('https://'+host+'/api/qt/clist/get');for(const [k,v] of Object.entries({pn:1,pz,po:1,np:1,fltt:2,invt:2,fid:'f3',fs,fields,ut:'bd1d9ddb04089700cf9c27f6f7426281'}))a.searchParams.set(k,v);const r=await fetch(a,{signal:AbortSignal.timeout(3500),headers:{Referer:'https://quote.eastmoney.com/',Accept:'application/json'},cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=(await r.json()).data?.diff;const rows=Array.isArray(d)?d:d&&typeof d==='object'?Object.values(d):[];if(!rows.length)throw Error('无有效数据');return rows;}catch(e){failures.push(host+': '+e.message)}}throw Error(failures.join(' / '));};
+  // Validate selected stock quotes independently; receipt time is NOT a board exchange timestamp.
+  const verified=async rows=>{if(Date.now()>deadline)throw Error('热点核验总时限已到');const map=new Map(rows.filter(ordinary).map(x=>[x.f12,x]));const fresh=[];const codes=[...map.keys()];for(let i=0;i<codes.length;i+=50){const got=await quote(codes.slice(i,i+50),true);for(const x of got){const t=String(x.quoteTime||''),r=map.get(x.code);if(!r||!/^20\d{12}$/.test(t))continue;const ms=Date.UTC(+t.slice(0,4),+t.slice(4,6)-1,+t.slice(6,8),+t.slice(8,10)-8,+t.slice(10,12),+t.slice(12,14));const age=Date.now()-ms;if(age< -5000||age>60000||!(x.pct>0)||Math.abs(x.pct-Number(r.f3))>1.0)continue;fresh.push({...r,f3:x.pct,stamp:ms});}}return fresh;};
+  const pad=groups=>{while(groups.length<3)groups.push({id:'empty'+groups.length,name:'暂无有效板块',pct:null,codes:''});return groups;};
+  const response=(groups,source,fallback,samples)=>json({groups:pad(groups),source,fallback,receivedAt:Date.now(),evidenceAt:Math.min(...samples.map(x=>x.stamp)),verifiedQuoteTime:false,memberQuotesChecked:true,errors});
   try{
-   const get=async(fs,fields,pz=30)=>{const errors=[];for(const host of ['push2.eastmoney.com','push2delay.eastmoney.com']){try{const a=new URL('https://'+host+'/api/qt/clist/get');for(const [k,v] of Object.entries({pn:1,pz,po:1,np:1,fltt:2,invt:2,fid:'f3',fs,fields,ut:'bd1d9ddb04089700cf9c27f6f7426281'}))a.searchParams.set(k,v);const r=await fetch(a,{signal:AbortSignal.timeout(3500),headers:{Referer:'https://quote.eastmoney.com/',Accept:'application/json'}});if(!r.ok)throw Error('HTTP '+r.status);const d=(await r.json()).data?.diff;const rows=Array.isArray(d)?d:d&&typeof d==='object'?Object.values(d):[];if(!rows.length)throw Error('无有效数据');return rows;}catch(e){errors.push(host+': '+e.message)}}throw Error(errors.join(' / '));};
-   const rs=(await Promise.allSettled([get('m:90+t:2+f:!50','f12,f14,f3,f104,f105'),get('m:90+t:3+f:!50','f12,f14,f3,f104,f105')])).filter(r=>r.status==='fulfilled').map(r=>r.value);
-   const boards=[...new Map(rs.flat().filter(x=>/^BK\d+$/.test(x.f12)&&typeof x.f14==='string'&&num(x.f3)!==null&&num(x.f104)!==null&&num(x.f105)!==null&&num(x.f104)>=0&&num(x.f105)>=0&&Number(x.f104)+Number(x.f105)>=8).map(x=>[x.f12,x])).values()].map(x=>({id:x.f12,name:x.f14,pct:Number(x.f3),breadth:Number(x.f104)/(Number(x.f104)+Number(x.f105))})).sort((a,b)=>(b.pct+2*b.breadth)-(a.pct+2*a.breadth));
-   
-   const groups=[],seen=new Set();
-   const memberResults=await Promise.allSettled(boards.slice(0,6).map(b=>get('b:'+b.id+'+f:!50','f12,f14,f2,f3,f6',100)));
-   for(const [i,b] of boards.slice(0,6).entries()){
-    if(memberResults[i].status!=='fulfilled')continue;const members=memberResults[i].value;
-    const eligible=members.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&!seen.has(x.f12)&&!(/ST|退|^N|^C/i.test(x.f14))&&num(x.f2)>0&&num(x.f3)>0&&num(x.f6)>0).sort((a,b)=>(Math.min(4,Number(b.f3))+.15*Math.log10(Number(b.f6)))-(Math.min(4,Number(a.f3))+.15*Math.log10(Number(a.f6))));
-    const codes=[...new Set(eligible.map(x=>x.f12))].slice(0,10);if(codes.length<3)continue;codes.forEach(c=>seen.add(c));groups.push({...b,codes:codes.join(' ')});if(groups.length===3)break;
+   const rs=await Promise.allSettled([get('m:90+t:2+f:!50','f12,f14,f3,f104,f105'),get('m:90+t:3+f:!50','f12,f14,f3,f104,f105')]);for(const r of rs)if(r.status==='rejected')errors.push('东财板块: '+r.reason.message);
+   const boards=[...new Map(rs.filter(r=>r.status==='fulfilled').flatMap(r=>r.value).filter(x=>/^BK\d+$/.test(x.f12)&&typeof x.f14==='string'&&num(x.f3)>0&&num(x.f104)!==null&&num(x.f105)!==null&&num(x.f104)>=0&&num(x.f105)>=0&&Number(x.f104)+Number(x.f105)>=8).map(x=>[x.f12,x])).values()].map(x=>({id:x.f12,name:x.f14,pct:Number(x.f3),breadth:Number(x.f104)/(Number(x.f104)+Number(x.f105))})).sort((a,b)=>(b.pct+2*b.breadth)-(a.pct+2*a.breadth));
+   const groups=[],seen=new Set(),sets=[],samples=[];const top=boards.slice(0,6);const memberResults=[];
+   // Keep concurrent upstream connections bounded; Cloudflare has connection limits.
+   for(let i=0;i<top.length;i+=3)memberResults.push(...await Promise.allSettled(top.slice(i,i+3).map(b=>get('b:'+b.id+'+f:!50','f12,f14,f2,f3,f6',100))));
+   const norm=n=>n.replace(/[ⅠⅡⅢⅣⅤIV1234一二三四级\s]/g,'');
+   for(const [i,b] of top.entries()){
+    if(memberResults[i].status!=='fulfilled'){errors.push('东财成分 '+b.name+': '+memberResults[i].reason.message);continue;}
+    const members=memberResults[i].value,ids=new Set(members.map(x=>x.f12));
+    if(sets.some(o=>{const intersection=[...ids].filter(c=>o.ids.has(c)).length;const a=norm(b.name),z=norm(o.name);return intersection/Math.max(1,Math.min(ids.size,o.ids.size))>=.5||a===z||(Math.min(a.length,z.length)>=2&&(a.includes(z)||z.includes(a)));}))continue;
+    const raw=members.filter(x=>ordinary(x)&&!seen.has(x.f12)).sort((a,b)=>score(b)-score(a)).slice(0,12);
+    if(raw.length<3)continue;let checked;try{checked=await verified(raw)}catch(e){errors.push('腾讯成分核验 '+b.name+': '+e.message);continue;}
+    if(checked.length<3||checked.length/raw.length<.6)continue;checked.sort((a,b)=>score(b)-score(a));const chosen=checked.slice(0,10);chosen.forEach(x=>seen.add(x.f12));samples.push(...chosen);sets.push({ids,name:b.name});groups.push({...b,codes:chosen.map(x=>x.f12).join(' ')});if(groups.length===3)break;
    }
-   if(!groups.length){
-    const broad=await get('m:0+t:6,m:0+t:80,m:1+t:2','f12,f14,f2,f3,f6',100);
-    const eligible=[...new Map(broad.filter(x=>/^(00|30|60)\d{4}$/.test(x.f12)&&typeof x.f14==='string'&&!/ST|退|^N|^C/i.test(x.f14)&&num(x.f2)>0&&num(x.f3)>0&&num(x.f6)>0).map(x=>[x.f12,x])).values()];
-    const selected=eligible.sort((a,b)=>(Math.min(5,Number(b.f3))+.25*Math.log10(Number(b.f6)))-(Math.min(5,Number(a.f3))+.25*Math.log10(Number(a.f6)))).slice(0,30);
-    if(!selected.length)throw Error('板块及市场候选均不可用');
-    return json({groups:[0,1,2].map(i=>({id:'market'+i,name:'市场活跃候选 '+(i+1),pct:0,codes:selected.slice(i*10,i*10+10).map(x=>x.f12).join(' ')})),fallback:true,source:'东方财富市场活跃度（非板块主线）',receivedAt:Date.now(),verifiedQuoteTime:false});
-   }while(groups.length<3)groups.push({id:'empty'+groups.length,name:'暂无有效板块',pct:0,codes:''});return json({groups,source:'东方财富公开接口（试验）',receivedAt:Date.now(),verifiedQuoteTime:false});
-  }catch(e){return json({error:String(e.message||e)},503);}
+   if(groups.length)return response(groups,'东方财富板块候选＋腾讯成分报价交叉核验',false,samples);
+   errors.push('无通过成分报价核验的东方财富板块');
+  }catch(e){errors.push('东方财富: '+e.message);}
+  // Independent Sina industry ranking and member list. Public schema, not a licensed real-time feed.
+  // Sina public payloads sometimes omit quotes around object keys; normalize only keys, never eval remote JS.
+  const sinaJSON=text=>{try{return JSON.parse(text)}catch(e){return JSON.parse(text.replace(/"(?:\\.|[^"\\])*"|([{,]\s*)([A-Za-z_$][\w$]*)(\s*:)/g,(m,p,k,c)=>p===undefined?m:p+JSON.stringify(k)+c));}};
+  const sinaGet=async node=>{const a=new URL('https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData');for(const [k,v] of Object.entries({page:1,num:80,sort:'changepercent',asc:0,node,symbol:'',_s_r_a:'page'}))a.searchParams.set(k,v);const r=await fetch(a,{signal:AbortSignal.timeout(4500),headers:{Referer:'https://finance.sina.com.cn/',Accept:'application/json,*/*'},cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const data=sinaJSON(new TextDecoder('gb18030').decode(await r.arrayBuffer()));if(!Array.isArray(data))throw Error('成分返回非数组');return [...new Map(data.map(x=>({f12:String(x.code||''),f14:String(x.name||''),f2:x.trade,f3:x.changepercent,f6:x.amount})).filter(ordinary).map(x=>[x.f12,x])).values()];};
+  try{
+   const r=await fetch('https://vip.stock.finance.sina.com.cn/q/view/newSinaHy.php',{signal:AbortSignal.timeout(4500),headers:{Referer:'https://finance.sina.com.cn/'},cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const text=new TextDecoder('gb18030').decode(await r.arrayBuffer());const first=text.indexOf('{'),last=text.lastIndexOf('}');if(first<0||last<=first)throw Error('行业响应缺少对象');const obj=sinaJSON(text.slice(first,last+1));
+   const boards=Object.entries(obj).map(([key,value])=>{if(typeof value!=='string')return null;const f=value.split(',');return {id:key,name:f[1],count:num(f[2]),pct:num(f[5])};}).filter(b=>b&&/^[a-zA-Z0-9_]+$/.test(b.id)&&b.name&&b.count>=8&&b.pct>0).sort((a,b)=>b.pct-a.pct).slice(0,5);if(!boards.length)throw Error('行业排行无有效上涨样本');
+   const groups=[],seen=new Set(),samples=[],sets=[];const members=await Promise.allSettled(boards.map(b=>sinaGet(b.id)));
+   for(const [i,b] of boards.entries()){
+    if(members[i].status!=='fulfilled'){errors.push('新浪成分 '+b.name+': '+members[i].reason.message);continue;}const rows=members[i].value,ids=new Set(rows.map(x=>x.f12));if(sets.some(a=>[...ids].filter(c=>a.has(c)).length/Math.max(1,Math.min(ids.size,a.size))>=.5))continue;
+    const raw=rows.filter(x=>!seen.has(x.f12)).sort((a,b)=>score(b)-score(a)).slice(0,12);if(raw.length<3)continue;let checked;try{checked=await verified(raw)}catch(e){errors.push('新浪成分核验 '+b.name+': '+e.message);continue;}if(checked.length<3||checked.length/raw.length<.6)continue;const chosen=checked.sort((a,b)=>score(b)-score(a)).slice(0,10);chosen.forEach(x=>seen.add(x.f12));sets.push(ids);samples.push(...chosen);groups.push({id:b.id,name:b.name,pct:b.pct,codes:chosen.map(x=>x.f12).join(' ')});if(groups.length===3)break;
+   }
+   if(groups.length)return response(groups,'新浪行业候选＋腾讯成分报价交叉核验',false,samples);throw Error('新浪行业无通过成分核验的候选');
+  }catch(e){errors.push('新浪行业: '+e.message);}
+  // Independent vendor fallback: market-wide gainers, explicitly NOT sector/mainline data.
+  try{
+   const raw=(await sinaGet('hs_a')).sort((a,b)=>score(b)-score(a)).slice(0,40);
+   if(raw.length<3)throw Error('市场候选不足');const checked=(await verified(raw)).sort((a,b)=>score(b)-score(a)).slice(0,30);if(checked.length<3||checked.length/raw.length<.5)throw Error('新鲜报价交叉核验不足');
+   const groups=[];for(let i=0;i<checked.length;i+=10)groups.push({id:'sina-active-'+i,name:'市场活跃候选 '+(i/10+1),pct:null,codes:checked.slice(i,i+10).map(x=>x.f12).join(' ')});return response(groups,'新浪市场活跃股＋腾讯成分报价交叉核验（非主线）',true,checked);
+  }catch(e){errors.push('新浪备用: '+e.message);return json({error:errors.join('；'),errors},503);}
  }
  if(u.pathname==='/api/v491/indices'){
   const codes=['sh000001','sz399001','sz399006'],items=new Map(),errors=[];
