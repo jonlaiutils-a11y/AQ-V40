@@ -116,9 +116,18 @@ async function auditTracked(env){
 }
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Access-Control-Allow-Origin':'*'}});
 export default {async scheduled(event,env,ctx){ctx.waitUntil(auditTracked(env).catch(e=>console.error("AQ V44 cron",String(e))))},async fetch(req,env){const u=new URL(req.url);
+ if(u.pathname==='/api/v498/specials'){
+ const specs=[{kind:'ETF',fs:'b:MK0021,b:MK0022,b:MK0023,b:MK0024,b:MK0827',match:x=>/^(5|15)/.test(x.code)&&/ETF/i.test(x.name)},{kind:'ST',fs:'m:0+f:4,m:1+f:4',match:x=>/^(00|30|60|68)\d{4}$/.test(x.code)&&/(?:^|\*)ST/i.test(x.name)}];
+ const results=await Promise.allSettled(specs.map(async spec=>{
+ const url=new URL('https://push2.eastmoney.com/api/qt/clist/get');for(const [k,v] of Object.entries({pn:1,pz:50,po:1,np:1,fltt:2,invt:2,fid:'f6',fs:spec.fs,fields:'f12,f14,f2,f3,f6',ut:'bd1d9ddb04089700cf9c27f6f7426281'}))url.searchParams.set(k,v);
+ const r=await fetch(url,{signal:AbortSignal.timeout(4500),cache:'no-store',headers:{Referer:'https://quote.eastmoney.com/'}});if(!r.ok)throw Error(spec.kind+' HTTP '+r.status);const raw=(await r.json()).data?.diff;const rows=Array.isArray(raw)?raw:Object.values(raw||{});if(!rows.length)throw Error(spec.kind+' 无数据');
+ const candidates=rows.filter(x=>spec.match({code:String(x.f12),name:String(x.f14)})&&num(x.f2)>0&&num(x.f6)>0).sort((a,b)=>Number(b.f6)-Number(a.f6)).slice(0,12);if(!candidates.length)return [];
+ const items=await quote(candidates.map(x=>String(x.f12)),true,true);return items.filter(x=>{const t=String(x.quoteTime||'');const age=Date.now()-Date.UTC(+t.slice(0,4),+t.slice(4,6)-1,+t.slice(6,8),+t.slice(8,10)-8,+t.slice(10,12),+t.slice(12,14));return x.watchOnly&&spec.match(x)&&age>=-5000&&age<=60000;}).sort((a,b)=>b.pct-a.pct).slice(0,2);
+ }));const errors=results.filter(x=>x.status==='rejected').map(x=>String(x.reason));return json({items:results.flatMap(x=>x.status==='fulfilled'?x.value:[]),errors,error:errors.join('；')},errors.length===2?503:200);
+ }
  if(['/api/v482/themes','/api/v491/themes','/api/v493/themes','/api/v495/themes'].includes(u.pathname)){
   const errors=[];const recovery=u.pathname==='/api/v495/themes';const marketOnly=recovery&&u.searchParams.get('mode')==='active';const deadline=Date.now()+55000;let partial=null;
-  const ordinary=x=>/^(00|30|60)\d{4}$/.test(String(x.f12))&&typeof x.f14==='string'&&!/ST|退|^N|^C/i.test(x.f14)&&num(x.f2)>0&&num(x.f3)>0&&num(x.f6)>0;
+  const ordinary=x=>/^(00|30|60|68)\d{4}$/.test(String(x.f12))&&typeof x.f14==='string'&&!/ST|退|^N|^C/i.test(x.f14)&&num(x.f2)>0&&num(x.f3)>0&&num(x.f6)>0;
   const score=x=>Math.min(4,Number(x.f3))+.15*Math.log10(Number(x.f6));
   const get=async(fs,fields,pz=30)=>{const failures=[];for(const host of ['push2.eastmoney.com','push2delay.eastmoney.com']){try{const a=new URL('https://'+host+'/api/qt/clist/get');for(const [k,v] of Object.entries({pn:1,pz,po:1,np:1,fltt:2,invt:2,fid:'f3',fs,fields,ut:'bd1d9ddb04089700cf9c27f6f7426281'}))a.searchParams.set(k,v);const r=await fetch(a,{signal:AbortSignal.timeout(3500),headers:{Referer:'https://quote.eastmoney.com/',Accept:'application/json'},cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=(await r.json()).data?.diff;const rows=Array.isArray(d)?d:d&&typeof d==='object'?Object.values(d):[];if(!rows.length)throw Error('无有效数据');return rows;}catch(e){failures.push(host+': '+e.message)}}throw Error(failures.join(' / '));};
   // Validate selected stock quotes independently; receipt time is NOT a board exchange timestamp.
