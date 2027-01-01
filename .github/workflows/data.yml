@@ -17,8 +17,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install baostock
+      - run: python --version
       - run: |
           git config user.name aq-data
           git config user.email aq-data@users.noreply.github.com
       - run: python -u scripts/update.py
+        env:
+          TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
